@@ -15,15 +15,23 @@ def verify_record(sidecar: Path) -> dict:
     record = json.loads(sidecar.read_text(encoding="utf-8"))
     if not isinstance(record, dict):
         raise ValueError("Expected a metadata object")
-    if record.get("schema_version") != 1 or record.get("type") != "observation":
+    if record.get("schema_version") != 1 or record.get("type") not in ("observation", "stream_frame"):
         raise ValueError("Unsupported observation schema")
-    index = record["index"]
-    if type(index) is not int or index < 0:
-        raise ValueError("Invalid observation index")
-    expected = f"{index:06d}"
+    if record["type"] == "observation":
+        index = record["index"]
+        if type(index) is not int or index < 0:
+            raise ValueError("Invalid observation index")
+        expected = f"{index:06d}"
+        canonical_serial(record["device"])
+    else:
+        expected = sidecar.stem
+        if not expected.isascii() or not expected.isdecimal() or len(expected) < 6:
+            raise ValueError("Invalid frame index")
+        for key in ("generation", "device_pts_us"):
+            if type(record[key]) is not int or record[key] < 0:
+                raise ValueError("Invalid frame metadata")
     if sidecar.stem != expected or record["image"] != expected + ".png":
         raise ValueError("Image name does not match observation index")
-    canonical_serial(record["device"])
     image = sidecar.with_suffix(".png")
     if image.is_symlink():
         raise ValueError("Symbolic links are not allowed in evidence")

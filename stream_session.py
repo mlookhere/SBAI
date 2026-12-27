@@ -132,28 +132,43 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("data/clips"))
     parser.add_argument("--frames", action="store_true", help="Enable CPU frame sampling")
     parser.add_argument("--max-frames", type=int, default=120)
+    parser.add_argument("--event-clips", action="store_true", help="Retain pre/post visual-change clips")
+    parser.add_argument("--max-event-clips", type=int, default=8)
     args = parser.parse_args()
     if not 1 <= args.duration <= 3600:
         parser.error("--duration must be between 1 and 3600 seconds")
+    if args.event_clips and not args.frames:
+        parser.error("--event-clips requires --frames")
     token = uuid4().hex
     log = args.out / f"server-{token}.log"
     try:
         ring = ReplayRing(seconds=args.seconds, max_bytes=args.max_mib * 1024 * 1024)
         observer = None
+        events = None
+        if args.event_clips:
+            from event_replay import EventReplay
+            events = EventReplay(ring, args.out / ('events-' + token), max_clips=args.max_event_clips)
         if args.frames:
             try:
                 from live_frames import LiveObserver
             except ImportError as exc:
                 raise ValueError("Install requirements-video.txt to enable frame sampling") from exc
-            observer = LiveObserver(args.out / ("frames-" + token), max_frames=args.max_frames)
+            observer = LiveObserver(args.out / ("frames-" + token), max_frames=args.max_frames,
+                                    on_frame=events.on_frame if events else None)
+        def on_packet(item):
+            if events is not None:
+                events.on_packet(item)
+            if observer is not None:
+                observer(item)
         with stream_session(args.adb, args.serial, args.server, log, fps=args.fps,
                             bitrate=args.bitrate, size=args.size) as connection:
-            observe_connection(connection, ring, args.duration, dummy_consumed=True, on_packet=observer)
+            observe_connection(connection, ring, args.duration, dummy_consumed=True, on_packet=on_packet)
         destination = args.out / ("packet-clip-" + token)
         manifest = save_replay(ring.snapshot(), destination)
         print(json.dumps({"path": str(destination), "device_pts_duration_us":
                           manifest["duration_device_us"], "bytes": manifest["bytes"],
-                          "frames": observer.stats() if observer else None}, indent=2))
+                          "frames": observer.stats() if observer else None,
+                          "events": events.finish() if events else None}, indent=2))
     except (OSError, ValueError, EOFError, RuntimeError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Stream stopped: {exc}; server log: {log}\n")
     except KeyboardInterrupt:

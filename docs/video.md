@@ -74,3 +74,11 @@ Then use the same startup command with --frames:
     .\.venv\Scripts\python.exe stream_session.py --serial 127.0.0.1:7555 --server "C:\path\to\scrcpy-server" --duration 60 --frames
 
 PyAV decodes H.264 on one CPU decoder thread. All necessary reference packets are decoded, but RGB conversion occurs at most twice per second of device PTS. A small RGB thumbnail comparison triggers evidence on meaningful changes or a five-second device-time heartbeat; this is a heuristic, not semantic understanding. Each saved PNG has original decoded PTS and host decode monotonic time, plus hash and dimensions. Host decode time is not device capture time. Session/config changes invalidate previous frames. The observer saves at most 120 selected frames by default; use --max-frames to change the cap. The rolling replay remains independent. No GPU inference, OCR, or automatic action selection yet. Actual throughput, stalls and latency need MuMu hardware testing. The CI tests use a real synthetic H.264 encoder/decoder roundtrip plus unit tests.
+
+## Event-triggered replay retention
+
+Add --event-clips to the frame-enabled command to preserve a keyframe-aligned clip around a detected visual change:
+
+    .\.venv\Scripts\python.exe stream_session.py --serial 127.0.0.1:7555 --server "C:\path\to\scrcpy-server" --duration 60 --frames --event-clips
+
+Defaults: 10 seconds of requested pre-event history, 2 seconds of post-event footage, 10-second trigger cooldown, and at most 8 retained event clips per invocation. The trigger refers to a saved PNG by filename and hash in the same run's frames directory. The manifest records actual pre/post duration and incomplete history flags. The ring must contain the trigger timestamp; evicted triggers and session/config changes discard pending events rather than mislabeling footage. A pending event at normal stop is counted as dropped. These are visual heuristics, not semantic classifications or verified gameplay outcomes. Retained clips are written synchronously; actual capture latency and disk use still need measurement. The final rolling replay export is separate. No automated input or inference.

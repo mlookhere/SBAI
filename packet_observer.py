@@ -14,7 +14,7 @@ from uuid import uuid4
 from packet_stream import Packet, Replay, ReplayRing, Session, handshake, read_exact, read_packet
 
 
-def save_replay(replay: Replay, destination: Path) -> dict:
+def save_replay(replay: Replay, destination: Path, *, event: dict | None = None) -> dict:
     destination.parent.mkdir(parents=True, exist_ok=True)
     staging = destination.parent / (".partial-" + uuid4().hex)
     staging.mkdir()
@@ -37,6 +37,8 @@ def save_replay(replay: Replay, destination: Path) -> dict:
                     "bytes": offset, "sha256": digest.hexdigest(),
                     "duration_device_us": replay.duration_us,
                     "clock": "device_presentation_not_host_action_clock", "packets": records}
+        if event is not None:
+            manifest["event"] = event
         (staging / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         if destination.exists():
             raise FileExistsError(destination)

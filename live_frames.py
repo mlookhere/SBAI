@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections.abc import Callable
 from fractions import Fraction
 from pathlib import Path
 import json
@@ -136,10 +137,12 @@ def png_bytes(rgb: np.ndarray) -> bytes:
 
 class LiveObserver:
     """Single-threaded observation consumer; retain only selected keyframes."""
-    def __init__(self, folder: Path, *, max_frames: int = 120, sample_ms: int = 500):
+    def __init__(self, folder: Path, *, max_frames: int = 120, sample_ms: int = 500,
+                 on_frame: Callable[[dict], None] | None = None):
         if not 1 <= max_frames <= 1000:
             raise ValueError("Invalid evidence frame cap")
         self.folder = folder
+        self.on_frame = on_frame
         self.max_frames = max_frames
         self.decoder = Decoder(sample_ms=sample_ms)
         self.detector = ChangeDetector()
@@ -178,6 +181,8 @@ class LiveObserver:
             tmp.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
             tmp.replace(image.with_suffix(".json"))
             self.saved += 1
+            if self.on_frame is not None:
+                self.on_frame(metadata)
 
     def stats(self) -> dict:
         return {"sampled": self.sampled, "saved": self.saved,

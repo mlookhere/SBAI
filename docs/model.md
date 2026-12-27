@@ -62,3 +62,13 @@ After independently reviewing train-partition proposals, run:
 This creates an immutable-by-convention snapshot under exports/dataset-<id> with examples.jsonl, manifest.json and hash-addressed PNG images. Only independently approved, syntactically valid, unexecuted shadow demonstrations are eligible. Incorrect, uncertain and unreviewed records are excluded. Duplicate targets for the same exact image/task are collapsed; conflicting approved targets or a contradictory review of an identical target exclude the entire case. Images are revalidated before export. Empty exports fail; a failed export does not publish a partial dataset.
 
 The format is deliberately model-neutral: task, target action, image, model/prompt provenance, reference IDs and review metadata. It is not a vLLM or Sico training-ready conversation; the original inference context is not fully preserved, and a model-specific adapter must reconstruct an appropriate prompt. No causal rewards or executed actions are asserted. Near-duplicate and session-level leakage checks, privacy review, real labelled data and the training runner remain outstanding. Review data before use and keep exports local.
+
+## Live shadow inference (optional)
+
+With the trusted local model server already running, add a task to the video capture command:
+
+    .\.venv\Scripts\python.exe stream_session.py --serial 127.0.0.1:7555 --server "C:\path\to\scrcpy-server" --duration 60 --frames --event-clips --shadow-task "Identify the visible cultivation options"
+
+The worker uses one active request, one replaceable pending observation, five seconds minimum between request starts, ten seconds maximum queue age and 30 requests per invocation by default. It uses the existing localhost-only benchmark. Model I/O occurs off the capture thread. Completed proposals are written to shadow-<id>.jsonl and failed requests to shadow-<id>.errors.jsonl under the run output directory. A session/config change invalidates pending work; a response based on an older observation or exceeding the age limit is flagged stale, not discarded as historical evidence. No actions are executed and no proposal is automatically reviewed. The existing evidence frame cap still bounds the observations available to inference.
+
+Shutdown drops pending work and waits up to five seconds for the active request. The returned worker_stopped flag is false if the request has not completed; the daemon worker may be interrupted at process exit. Socket timeouts are not hard end-to-end deadlines. Server-side cancellation, GPU load monitoring, real stream latency benchmarking and automatic reconnect remain outstanding. This is read-only; live semantic performance has not been measured.

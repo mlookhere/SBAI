@@ -14,7 +14,7 @@ import warnings
 
 from capture import adb_run, select_serial
 from packet_observer import observe_connection, save_replay
-from packet_stream import ReplayRing
+from packet_stream import ReplayRing, Session
 
 SERVER_VERSION = "4.0"
 
@@ -134,13 +134,20 @@ def main() -> None:
     parser.add_argument("--max-frames", type=int, default=120)
     parser.add_argument("--event-clips", action="store_true", help="Retain pre/post visual-change clips")
     parser.add_argument("--max-event-clips", type=int, default=8)
+    parser.add_argument("--shadow-task", help="Enable read-only local inference on selected frames")
+    parser.add_argument("--shadow-port", type=int, default=8000)
+    parser.add_argument("--shadow-max-requests", type=int, default=30)
     args = parser.parse_args()
     if not 1 <= args.duration <= 3600:
         parser.error("--duration must be between 1 and 3600 seconds")
     if args.event_clips and not args.frames:
         parser.error("--event-clips requires --frames")
+    if args.shadow_task is not None and not args.frames:
+        parser.error("--shadow-task requires --frames")
     token = uuid4().hex
     log = args.out / f"server-{token}.log"
+    worker = None
+    worker_stats = None
     try:
         ring = ReplayRing(seconds=args.seconds, max_bytes=args.max_mib * 1024 * 1024)
         observer = None
@@ -153,26 +160,45 @@ def main() -> None:
                 from live_frames import LiveObserver
             except ImportError as exc:
                 raise ValueError("Install requirements-video.txt to enable frame sampling") from exc
-            observer = LiveObserver(args.out / ("frames-" + token), max_frames=args.max_frames,
-                                    on_frame=events.on_frame if events else None)
+            frame_folder = args.out / ("frames-" + token)
+            if args.shadow_task is not None:
+                from inference_worker import InferenceWorker
+                worker = InferenceWorker(frame_folder, args.out / ("shadow-" + token + ".jsonl"),
+                                         args.shadow_task, port=args.shadow_port,
+                                         max_requests=args.shadow_max_requests)
+            def on_frame(metadata):
+                if events is not None:
+                    events.on_frame(metadata)
+                if worker is not None:
+                    worker.submit(metadata)
+            observer = LiveObserver(frame_folder, max_frames=args.max_frames, on_frame=on_frame)
         def on_packet(item):
             if events is not None:
                 events.on_packet(item)
             if observer is not None:
+                if worker is not None and (isinstance(item, Session) or
+                        (item.pts_us is None and item.payload != observer.decoder.config)):
+                    worker.invalidate(observer.generation + 1)
                 observer(item)
         with stream_session(args.adb, args.serial, args.server, log, fps=args.fps,
                             bitrate=args.bitrate, size=args.size) as connection:
             observe_connection(connection, ring, args.duration, dummy_consumed=True, on_packet=on_packet)
         destination = args.out / ("packet-clip-" + token)
         manifest = save_replay(ring.snapshot(), destination)
+        if worker is not None:
+            worker_stats = worker.close()
         print(json.dumps({"path": str(destination), "device_pts_duration_us":
                           manifest["duration_device_us"], "bytes": manifest["bytes"],
                           "frames": observer.stats() if observer else None,
-                          "events": events.finish() if events else None}, indent=2))
+                          "events": events.finish() if events else None,
+                          "shadow": worker_stats}, indent=2))
     except (OSError, ValueError, EOFError, RuntimeError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Stream stopped: {exc}; server log: {log}\n")
     except KeyboardInterrupt:
         parser.exit(130, "Stopped; session cleanup attempted.\n")
+    finally:
+        if worker is not None and worker_stats is None:
+            worker.close()
 
 
 if __name__ == "__main__":

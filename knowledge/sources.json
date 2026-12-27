@@ -1,0 +1,110 @@
+[
+  {
+    "id": "global-home",
+    "url": "https://skyblade.boltray.com/",
+    "kind": "publisher",
+    "region": "global",
+    "status": "reviewed",
+    "checked_on": "2026-12-27"
+  },
+  {
+    "id": "global-news",
+    "url": "https://skyblade.boltray.com/news",
+    "kind": "publisher",
+    "region": "global",
+    "status": "reviewed",
+    "checked_on": "2026-12-27"
+  },
+  {
+    "id": "global-launch",
+    "url": "https://skyblade.boltray.com/news/249",
+    "kind": "publisher",
+    "region": "global",
+    "published": "2026-12-17",
+    "status": "reviewed",
+    "checked_on": "2026-12-27"
+  },
+  {
+    "id": "global-rankings",
+    "url": "https://skyblade.boltray.com/news/250",
+    "kind": "publisher",
+    "region": "global",
+    "published": "2026-12-17",
+    "status": "reviewed",
+    "checked_on": "2026-12-27"
+  },
+  {
+    "id": "global-store",
+    "url": "https://skyblade.boltray.com/news/251",
+    "kind": "publisher",
+    "region": "global",
+    "published": "2026-12-16",
+    "status": "reviewed",
+    "checked_on": "2026-12-27"
+  },
+  {
+    "id": "global-beta-rebate",
+    "url": "https://skyblade.boltray.com/news/236",
+    "kind": "publisher",
+    "region": "global",
+    "published": "2026-11-11",
+    "status": "historical_only",
+    "checked_on": "2026-12-27"
+  },
+  {
+    "id": "android-global",
+    "url": "https://play.google.com/store/apps/details?id=com.wjcsen.android",
+    "kind": "developer_listing",
+    "region": "global",
+    "status": "reviewed",
+    "checked_on": "2026-12-27"
+  },
+  {
+    "id": "ios-global",
+    "url": "https://apps.apple.com/us/app/skyblade-idle-immortal/id6761033889",
+    "kind": "developer_listing",
+    "region": "global",
+    "status": "reviewed",
+    "checked_on": "2026-12-27"
+  },
+  {
+    "id": "facebook",
+    "url": "https://www.facebook.com/SkybladeIdleImmortal",
+    "kind": "official_linked_channel",
+    "region": "global",
+    "status": "pending_author_review",
+    "checked_on": "2026-12-27"
+  },
+  {
+    "id": "discord",
+    "url": "https://discord.gg/PhHng4u2yv",
+    "kind": "official_linked_channel",
+    "region": "global",
+    "status": "pending_access",
+    "checked_on": "2026-12-27"
+  },
+  {
+    "id": "reddit",
+    "url": "https://www.reddit.com/r/SkybladeIdleImmortal/",
+    "kind": "official_linked_channel",
+    "region": "mixed_or_unknown",
+    "status": "pending_author_review",
+    "checked_on": "2026-12-27"
+  },
+  {
+    "id": "youtube",
+    "url": "https://www.youtube.com/@SkybladeIdleImmortal",
+    "kind": "official_linked_channel",
+    "region": "global",
+    "status": "pending_access",
+    "checked_on": "2026-12-27"
+  },
+  {
+    "id": "android-apac",
+    "url": "https://play.google.com/store/apps/details?id=com.wjcsasia.android",
+    "kind": "developer_listing",
+    "region": "apac",
+    "status": "separate_version",
+    "checked_on": "2026-12-27"
+  }
+]

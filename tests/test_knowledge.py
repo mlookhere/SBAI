@@ -25,3 +25,16 @@ class KnowledgeTests(unittest.TestCase):
         self.assertLessEqual(len(search("foundation", limit=1)), 1)
         with self.assertRaises(ValueError):
             search("foundation", limit=0)
+
+    def test_community_hypothesis_has_provenance(self):
+        notes = search("defense shred true damage")
+        note = next(x for x in notes if x["id"] == "library-damage-model")
+        self.assertEqual(note["source_kind"], "community_strategy")
+        self.assertEqual(note["scope"], "hypothesis")
+        self.assertEqual(note["validation"], "unverified_live")
+        self.assertIn("skyblade-library.neocities.org", note["source_url"])
+
+    def test_community_builds_retrievable(self):
+        notes = search("mortal boss deduction", limit=10)
+        self.assertIn("library-fire-boss", [x["id"] for x in notes])
+        self.assertIn("library-thunder-boss", [x["id"] for x in notes])

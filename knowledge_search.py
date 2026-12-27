@@ -1,4 +1,4 @@
-"""Small offline retrieval baseline for publisher-sourced reference notes."""
+"""Small offline retrieval baseline for publisher and community reference notes."""
 from __future__ import annotations
 
 import argparse
@@ -23,7 +23,8 @@ def search(query: str, *, limit: int = 5, include_archive: bool = False,
     sources = {source["id"]: source for source in
                json.loads((root / "sources.json").read_text(encoding="utf-8"))}
     ranked = []
-    for line in (root / "official.jsonl").read_text(encoding="utf-8").splitlines():
+    for line in (line for path in sorted(root.glob("*.jsonl"))
+                 for line in path.read_text(encoding="utf-8").splitlines()):
         if not line.strip():
             continue
         note = json.loads(line)
@@ -35,9 +36,11 @@ def search(query: str, *, limit: int = 5, include_archive: bool = False,
         text = " ".join([note["topic"], note["summary"], *note["tags"]])
         score = len(terms & tokens(text))
         if score:
-            ranked.append((score, note["id"], {**note, "source_url": source["url"]}))
-    ranked.sort(key=lambda item: (-item[0], item[1]))
-    return [item[2] for item in ranked[:limit]]
+            priority = 1 if source["kind"] == "community_strategy" else 0
+            ranked.append((score, priority, note["id"], {**note,
+                           "source_url": source["url"], "source_kind": source["kind"]}))
+    ranked.sort(key=lambda item: (-item[0], item[1], item[2]))
+    return [item[3] for item in ranked[:limit]]
 
 
 def main() -> None:

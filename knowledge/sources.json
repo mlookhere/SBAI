@@ -106,5 +106,115 @@
     "region": "apac",
     "status": "separate_version",
     "checked_on": "2026-12-27"
+  },
+  {
+    "id": "library-home",
+    "url": "https://skyblade-library.neocities.org/",
+    "kind": "community_strategy",
+    "author": "Ninjan",
+    "region": "global",
+    "status": "reviewed",
+    "checked_on": "2026-12-27",
+    "method": "author_reported_client_data_and_simulation"
+  },
+  {
+    "id": "library-thunder-boss",
+    "url": "https://skyblade-library.neocities.org/guides/4-thunder-build",
+    "kind": "community_strategy",
+    "author": "Ninjan",
+    "region": "global",
+    "status": "summary_reviewed",
+    "checked_on": "2026-12-27",
+    "method": "author_reported_client_data_and_simulation"
+  },
+  {
+    "id": "library-fire-boss",
+    "url": "https://skyblade-library.neocities.org/guides/4-fire-build",
+    "kind": "community_strategy",
+    "author": "Ninjan",
+    "region": "global",
+    "status": "summary_reviewed",
+    "checked_on": "2026-12-27",
+    "method": "author_reported_client_data_and_simulation"
+  },
+  {
+    "id": "library-sword-boss",
+    "url": "https://skyblade-library.neocities.org/guides/4-sword-build",
+    "kind": "community_strategy",
+    "author": "Ninjan",
+    "region": "global",
+    "status": "summary_reviewed",
+    "checked_on": "2026-12-27",
+    "method": "author_reported_client_data_and_simulation"
+  },
+  {
+    "id": "library-hybrid-builds",
+    "url": "https://skyblade-library.neocities.org/guides/non-4-plus-2-meta-builds",
+    "kind": "community_strategy",
+    "author": "Ninjan",
+    "region": "global",
+    "status": "summary_reviewed",
+    "checked_on": "2026-12-27",
+    "method": "author_reported_client_data_and_simulation"
+  },
+  {
+    "id": "library-upgrade-breakpoints",
+    "url": "https://skyblade-library.neocities.org/guides/character-progression-blueprint-citta-curios-and-domains",
+    "kind": "community_strategy",
+    "author": "Ninjan",
+    "region": "global",
+    "status": "summary_reviewed",
+    "checked_on": "2026-12-27",
+    "method": "author_reported_client_data_and_simulation"
+  },
+  {
+    "id": "library-damage-model",
+    "url": "https://skyblade-library.neocities.org/guides/full-damage-formula",
+    "kind": "community_strategy",
+    "author": "Ninjan",
+    "region": "global",
+    "status": "summary_reviewed",
+    "checked_on": "2026-12-27",
+    "method": "author_reported_client_data_and_simulation"
+  },
+  {
+    "id": "library-stat-priority",
+    "url": "https://skyblade-library.neocities.org/guides/stats-and-priority-tier-list",
+    "kind": "community_strategy",
+    "author": "Ninjan",
+    "region": "global",
+    "status": "summary_reviewed",
+    "checked_on": "2026-12-27",
+    "method": "author_reported_client_data_and_simulation"
+  },
+  {
+    "id": "library-ascension-reserves",
+    "url": "https://skyblade-library.neocities.org/guides/pre-spirit-realm-ascension-hoarding-checklist",
+    "kind": "community_strategy",
+    "author": "Ninjan",
+    "region": "global",
+    "status": "summary_reviewed",
+    "checked_on": "2026-12-27",
+    "method": "author_reported_client_data_and_simulation"
+  },
+  {
+    "id": "library-catch-up",
+    "url": "https://skyblade-library.neocities.org/guides/catch-up-exp-qi-blessing-and-detox-pills",
+    "kind": "community_strategy",
+    "author": "Ninjan",
+    "region": "global",
+    "status": "summary_reviewed",
+    "checked_on": "2026-12-27",
+    "method": "author_reported_client_data_and_simulation"
+  },
+  {
+    "id": "library-pet-order",
+    "url": "https://skyblade-library.neocities.org/guides/spirit-pet-tier-list-and-slot-order-guide",
+    "kind": "community_strategy",
+    "author": "Ninjan",
+    "region": "global",
+    "status": "summary_reviewed",
+    "checked_on": "2026-12-27",
+    "method": "author_reported_client_data_and_simulation"
   }
 ]

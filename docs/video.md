@@ -39,3 +39,17 @@ Defaults: 15 FPS target, 2 Mbps encoder target, 5-second segments, last 12 compl
 Preserve copies finalized segments, verifies non-empty data, records hashes, and atomically publishes a clip manifest. If the ring evicts a segment during copying, the operation fails without publishing a partial clip. This is not a media-decode integrity guarantee. The prototype does not yet automatically save pre/post-action clips or select important frames.
 
 Measure MuMu CPU/GPU load, screen fidelity, latency, minimized behavior, dropped frames and segment retention on the desktop. Next: timestamp-preserving scrcpy packet transport, frame sampling, live latest-frame API, event-triggered clip retention, strict byte/time budget and automatic recovery. No laptop optimization until desktop benchmarks are available.
+
+## Timestamp-preserving packet prototype
+
+The raw H.264 ring above remains a fallback. For device presentation timestamps, the new packet reader targets the documented scrcpy 4.0 framed protocol: https://github.com/Genymobile/scrcpy/blob/v4.0/doc/develop.md . Use a matching official server, the same manual forward and server path as above, but replace raw_stream=true with send_device_meta=false (leave frame, stream and dummy-byte metadata enabled):
+
+    adb -s $serial shell "CLASSPATH=/data/local/tmp/sbai-scrcpy.jar app_process / com.genymobile.scrcpy.Server 4.0 tunnel_forward=true audio=false control=false cleanup=false send_device_meta=false max_size=1280 max_fps=15 video_bit_rate=2000000"
+
+Then in terminal B:
+
+    py -3 packet_observer.py --port 27183 --duration 60 --seconds 60 --max-mib 24
+
+This stores only the most recent keyframe-led encoded packets in RAM, capped at 24 MiB of retained payload and 4096 packets by default. On successful completion it publishes video.h264 and a JSON manifest containing the original presentation timestamps, byte offsets and SHA-256. A clip starts at a keyframe, includes the active codec config and never crosses a rotation or config change. The buffer can be shorter than requested if a limit or rotation is encountered. No media decoding guarantee yet. Raw playback will not automatically honor the manifest's variable timing; a future muxer will use those timestamps.
+
+The timestamps are device presentation timestamps, not a host action clock. Exact action attribution requires clock correlation. This is a bounded observation trial with a manually started server, no GPU inference or input, no continuous event trigger, and a timeout on a stalled connection. The old FFmpeg ring and this observer must not connect to the same single-client server simultaneously. Cleanup the manually created forward/server as above. Synthetic wire-format unit tests exercise the parser and ring; actual server compatibility needs a MuMu smoke test.

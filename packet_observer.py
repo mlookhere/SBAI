@@ -1,0 +1,89 @@
+"""Read a bounded scrcpy 4.0 session and save timestamped replay evidence."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import socket
+import time
+from uuid import uuid4
+
+from packet_stream import Replay, ReplayRing, handshake, read_packet
+
+
+def save_replay(replay: Replay, destination: Path) -> dict:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    staging = destination.parent / (".partial-" + uuid4().hex)
+    staging.mkdir()
+    try:
+        records = []
+        digest = hashlib.sha256()
+        offset = len(replay.config)
+        with (staging / "video.h264").open("wb") as output:
+            output.write(replay.config)
+            digest.update(replay.config)
+            for packet in replay.packets:
+                output.write(packet.payload)
+                digest.update(packet.payload)
+                records.append({"offset": offset, "bytes": len(packet.payload),
+                                "device_pts_us": packet.pts_us, "keyframe": packet.keyframe})
+                offset += len(packet.payload)
+        manifest = {"schema_version": 1, "type": "timestamped_video_evidence",
+                    "codec": "h264", "width": replay.session.width,
+                    "height": replay.session.height, "config_bytes": len(replay.config),
+                    "bytes": offset, "sha256": digest.hexdigest(),
+                    "duration_device_us": replay.duration_us,
+                    "clock": "device_presentation_not_host_action_clock", "packets": records}
+        (staging / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        if destination.exists():
+            raise FileExistsError(destination)
+        staging.rename(destination)
+        return manifest
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging)
+
+
+def observe(port: int, ring: ReplayRing, duration: int) -> None:
+    if not 1 <= port <= 65535 or not 1 <= duration <= 3600:
+        raise ValueError("Invalid port or recording duration")
+    deadline = time.monotonic() + duration
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as connection:
+        with connection.makefile("rb") as stream:
+            handshake(stream)
+            while time.monotonic() < deadline:
+                connection.settimeout(max(0.1, min(5, deadline - time.monotonic())))
+                try:
+                    packet = read_packet(stream)
+                except TimeoutError:
+                    if time.monotonic() >= deadline:
+                        break
+                    raise
+                if packet is None:
+                    raise EOFError("Stream disconnected before requested duration")
+                ring.append(packet)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--duration", type=int, default=60)
+    parser.add_argument("--seconds", type=int, default=60)
+    parser.add_argument("--max-mib", type=int, default=24)
+    parser.add_argument("--out", type=Path, default=Path("data/clips"))
+    args = parser.parse_args()
+    try:
+        ring = ReplayRing(seconds=args.seconds, max_bytes=args.max_mib * 1024 * 1024)
+        observe(args.port, ring, args.duration)
+        destination = args.out / ("packet-clip-" + uuid4().hex)
+        result = save_replay(ring.snapshot(), destination)
+        print(json.dumps({"path": str(destination), "duration_device_us":
+                          result["duration_device_us"], "bytes": result["bytes"]}, indent=2))
+    except (OSError, ValueError, EOFError) as exc:
+        parser.exit(1, f"Observation stopped: {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

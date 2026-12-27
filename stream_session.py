@@ -137,6 +137,9 @@ def main() -> None:
     parser.add_argument("--shadow-task", help="Enable read-only local inference on selected frames")
     parser.add_argument("--shadow-port", type=int, default=8000)
     parser.add_argument("--shadow-max-requests", type=int, default=30)
+    parser.add_argument("--shadow-gpu-index", type=int, help="Enable GPU admission on this NVIDIA device")
+    parser.add_argument("--shadow-min-free-mib", type=int, default=1024)
+    parser.add_argument("--shadow-max-gpu-utilization", type=int, default=85)
     args = parser.parse_args()
     if not 1 <= args.duration <= 3600:
         parser.error("--duration must be between 1 and 3600 seconds")
@@ -144,6 +147,8 @@ def main() -> None:
         parser.error("--event-clips requires --frames")
     if args.shadow_task is not None and not args.frames:
         parser.error("--shadow-task requires --frames")
+    if args.shadow_gpu_index is not None and args.shadow_task is None:
+        parser.error("--shadow-gpu-index requires --shadow-task")
     token = uuid4().hex
     log = args.out / f"server-{token}.log"
     worker = None
@@ -163,9 +168,13 @@ def main() -> None:
             frame_folder = args.out / ("frames-" + token)
             if args.shadow_task is not None:
                 from inference_worker import InferenceWorker
+                from gpu_gate import GpuGate
+                gate = (GpuGate(args.shadow_gpu_index, args.shadow_min_free_mib,
+                                args.shadow_max_gpu_utilization)
+                        if args.shadow_gpu_index is not None else None)
                 worker = InferenceWorker(frame_folder, args.out / ("shadow-" + token + ".jsonl"),
                                          args.shadow_task, port=args.shadow_port,
-                                         max_requests=args.shadow_max_requests)
+                                         max_requests=args.shadow_max_requests, admission=gate)
             def on_frame(metadata):
                 if events is not None:
                     events.on_frame(metadata)

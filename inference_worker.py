@@ -1,13 +1,15 @@
 """Bounded latest-frame shadow inference, separate from the capture thread."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
+from collections.abc import Callable
 import json
 from pathlib import Path
 import threading
 import time
 
 from shadow import MODEL, benchmark
+from gpu_gate import Admission
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,7 +26,8 @@ class InferenceWorker:
 
     def __init__(self, frames: Path, output: Path, task: str, *,
                  port: int = 8000, model: str = MODEL, timeout: int = 30,
-                 interval: float = 5, max_age: float = 10, max_requests: int = 30):
+                 interval: float = 5, max_age: float = 10, max_requests: int = 30,
+                 admission: Callable[[], Admission] | None = None):
         if not task.strip() or len(task) > 2000:
             raise ValueError("Invalid inference task")
         if not (1 <= port <= 65535 and 1 <= timeout <= 300 and
@@ -34,6 +37,7 @@ class InferenceWorker:
         self.frames, self.output, self.task = frames, output, task
         self.port, self.model, self.timeout = port, model, timeout
         self.interval, self.max_age, self.max_requests = interval, max_age, max_requests
+        self.admission = admission
         self.condition = threading.Condition()
         self.pending: Job | None = None
         self.active: Job | None = None
@@ -42,7 +46,7 @@ class InferenceWorker:
         self.closed = False
         self.last_start = float("-inf")
         self.counts = dict(submitted=0, replaced=0, duplicates=0, expired=0,
-                           started=0, completed=0, failed=0, discarded=0)
+                           started=0, completed=0, failed=0, discarded=0, resource_skipped=0)
         self.fatal_error = None
         self.errors = output.with_suffix(".errors.jsonl")
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -114,7 +118,6 @@ class InferenceWorker:
                 job = self.pending
                 self.active, self.pending = job, None
                 self.last_start = now
-                self.counts["started"] += 1
                 return job
             return None
 
@@ -123,6 +126,29 @@ class InferenceWorker:
             with self.output.open("a", encoding="utf-8") as proposals, self.errors.open("a", encoding="utf-8") as errors:
                 while (job := self._take()) is not None:
                     try:
+                        admission = None
+                        if self.admission is not None:
+                            try:
+                                admission = self.admission()
+                            except Exception:
+                                admission = Admission(False, "admission_error")
+                            if not admission.allowed:
+                                errors.write(json.dumps({"type": "resource_skip",
+                                                         "image_sha256": job.sha256,
+                                                         **asdict(admission)}) + "\n")
+                                errors.flush()
+                                with self.condition:
+                                    self.counts["resource_skipped"] += 1
+                                continue
+                        with self.condition:
+                            if self.closed or job.generation != self.generation:
+                                self.counts["discarded"] += 1
+                                continue
+                            if time.monotonic() - job.queued_at > self.max_age:
+                                self.counts["expired"] += 1
+                                continue
+                            self.last_start = time.monotonic()
+                            self.counts["started"] += 1
                         record = benchmark(job.sidecar, self.task, port=self.port,
                                            model=self.model, timeout=self.timeout)
                         if record["image_sha256"] != job.sha256:
@@ -141,6 +167,8 @@ class InferenceWorker:
                                      time.monotonic() - job.queued_at > self.max_age)
                         record["live_observation"] = {"generation": job.generation,
                                                       "stale_at_completion": stale}
+                        if admission is not None:
+                            record["gpu_admission"] = asdict(admission)
                         proposals.write(json.dumps(record, allow_nan=False) + "\n")
                         proposals.flush()
                         with self.condition:

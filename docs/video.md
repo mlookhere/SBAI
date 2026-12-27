@@ -53,3 +53,11 @@ Then in terminal B:
 This stores only the most recent keyframe-led encoded packets in RAM, capped at 24 MiB of retained payload and 4096 packets by default. On successful completion it publishes video.h264 and a JSON manifest containing the original presentation timestamps, byte offsets and SHA-256. A clip starts at a keyframe, includes the active codec config and never crosses a rotation or config change. The buffer can be shorter than requested if a limit or rotation is encountered. No media decoding guarantee yet. Raw playback will not automatically honor the manifest's variable timing; a future muxer will use those timestamps.
 
 The timestamps are device presentation timestamps, not a host action clock. Exact action attribution requires clock correlation. This is a bounded observation trial with a manually started server, no GPU inference or input, no continuous event trigger, and a timeout on a stalled connection. The old FFmpeg ring and this observer must not connect to the same single-client server simultaneously. Cleanup the manually created forward/server as above. Synthetic wire-format unit tests exercise the parser and ring; actual server compatibility needs a MuMu smoke test.
+
+## Preferred single-command startup
+
+Download the matching official scrcpy 4.0 server from https://github.com/Genymobile/scrcpy/releases/tag/v4.0 (extract the Windows release to locate its server file). With Skyblade already open and the emulator connected to ADB:
+
+    py -3 stream_session.py --serial 127.0.0.1:7555 --server "C:\path\to\scrcpy-server" --duration 60
+
+Use --adb for a bundled ADB executable. SBAI selects the explicit online serial, pushes a uniquely named server, allocates its own local ADB forward, disables audio and control, and reads the same connection that passes the dummy-byte readiness handshake. At completion it attempts to close the socket, stop its host server process, remove only its owned forward and remove its own remote jar. Logs and replay evidence remain under data/clips. Cleanup failures are reported as warnings. The server must match 4.0; do not substitute a newer server without protocol validation. No automatic reconnect after a stream loss yet. A genuine emulator test remains required.

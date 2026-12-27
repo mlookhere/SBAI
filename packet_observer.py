@@ -10,7 +10,7 @@ import socket
 import time
 from uuid import uuid4
 
-from packet_stream import Replay, ReplayRing, handshake, read_packet
+from packet_stream import Replay, ReplayRing, handshake, read_exact, read_packet
 
 
 def save_replay(replay: Replay, destination: Path) -> dict:
@@ -46,24 +46,36 @@ def save_replay(replay: Replay, destination: Path) -> dict:
             shutil.rmtree(staging)
 
 
-def observe(port: int, ring: ReplayRing, duration: int) -> None:
-    if not 1 <= port <= 65535 or not 1 <= duration <= 3600:
-        raise ValueError("Invalid port or recording duration")
+def observe_connection(connection: socket.socket, ring: ReplayRing, duration: int,
+                       *, dummy_consumed: bool = False) -> None:
+    if not 1 <= duration <= 3600:
+        raise ValueError("Invalid recording duration")
     deadline = time.monotonic() + duration
-    with socket.create_connection(("127.0.0.1", port), timeout=5) as connection:
-        with connection.makefile("rb") as stream:
+    connection.settimeout(5)
+    with connection.makefile("rb") as stream:
+        if dummy_consumed:
+            if read_exact(stream, 4) != b"h264":
+                raise ValueError("Only H.264 is supported")
+        else:
             handshake(stream)
-            while time.monotonic() < deadline:
-                connection.settimeout(max(0.1, min(5, deadline - time.monotonic())))
-                try:
-                    packet = read_packet(stream)
-                except TimeoutError:
-                    if time.monotonic() >= deadline:
-                        break
-                    raise
-                if packet is None:
-                    raise EOFError("Stream disconnected before requested duration")
-                ring.append(packet)
+        while time.monotonic() < deadline:
+            connection.settimeout(max(0.1, min(5, deadline - time.monotonic())))
+            try:
+                packet = read_packet(stream)
+            except TimeoutError:
+                if time.monotonic() >= deadline:
+                    break
+                raise
+            if packet is None:
+                raise EOFError("Stream disconnected before requested duration")
+            ring.append(packet)
+
+
+def observe(port: int, ring: ReplayRing, duration: int) -> None:
+    if not 1 <= port <= 65535:
+        raise ValueError("Invalid port")
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as connection:
+        observe_connection(connection, ring, duration)
 
 
 def main() -> None:

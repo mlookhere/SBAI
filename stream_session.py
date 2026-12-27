@@ -1,0 +1,154 @@
+"""Own an isolated, read-only scrcpy 4.0 session for a selected MuMu serial."""
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager
+import json
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import time
+from uuid import uuid4
+import warnings
+
+from capture import adb_run, select_serial
+from packet_observer import observe_connection, save_replay
+from packet_stream import ReplayRing
+
+SERVER_VERSION = "4.0"
+
+
+def server_args(adb: str, serial: str, remote: str, scid: str, *, fps: int,
+                bitrate: int, size: int) -> list[str]:
+    if not 1 <= fps <= 30 or not 250_000 <= bitrate <= 8_000_000 or not 480 <= size <= 1920:
+        raise ValueError("Invalid video configuration")
+    return [adb, "-s", serial, "shell", f"CLASSPATH={remote}", "app_process", "/",
+            "com.genymobile.scrcpy.Server", SERVER_VERSION, f"scid={scid}",
+            "tunnel_forward=true", "audio=false", "control=false", "cleanup=false",
+            "send_device_meta=false", "video_codec=h264", f"max_size={size}",
+            f"max_fps={fps}", f"video_bit_rate={bitrate}"]
+
+
+def stop_process(process: subprocess.Popen) -> None:
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=3)
+
+
+def connect_ready(port: int, process: subprocess.Popen, *, timeout: float = 10) -> socket.socket:
+    """Probe only until the forward dummy byte is received; retain that socket."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError("scrcpy exited during startup; check the server log")
+        connection = None
+        try:
+            connection = socket.create_connection(("127.0.0.1", port),
+                                                  timeout=min(1, max(0.1, deadline - time.monotonic())))
+            dummy = connection.recv(1)
+        except OSError:
+            if connection is not None:
+                connection.close()
+            # Once a socket connects but stalls, it may already be accepted by
+            # the server. Fail rather than stealing its single client slot.
+            if connection is not None:
+                raise
+        else:
+            if dummy == b"\0":
+                return connection
+            connection.close()
+            if dummy:
+                raise ValueError("Unexpected scrcpy forward handshake")
+        time.sleep(0.1)
+    raise TimeoutError("scrcpy did not become ready")
+
+
+def remove_owned_forward(adb: str, serial: str, port: int, target: str) -> None:
+    entries = adb_run(adb, "forward", "--list").decode("utf-8", errors="replace")
+    if [serial, f"tcp:{port}", target] in [line.split() for line in entries.splitlines()]:
+        adb_run(adb, "-s", serial, "forward", "--remove", f"tcp:{port}")
+
+
+@contextmanager
+def stream_session(adb: str, serial: str, server: Path, log: Path, *,
+                   fps: int = 15, bitrate: int = 2_000_000, size: int = 1280):
+    if not server.is_file():
+        raise ValueError("Provide the official matching scrcpy 4.0 server file")
+    serial = select_serial(adb, serial)
+    scid = f"{secrets.randbelow(0x7fffffff) + 1:08x}"
+    remote = f"/data/local/tmp/sbai-{scid}.jar"
+    target = f"localabstract:scrcpy_{scid}"
+    command = server_args(adb, serial, remote, scid, fps=fps, bitrate=bitrate, size=size)
+    log.parent.mkdir(parents=True, exist_ok=True)
+    port = None
+    process = None
+    connection = None
+    uploaded = False
+    def cleanup(label, operation):
+        try:
+            operation()
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            warnings.warn(f"{label} cleanup failed: {exc}", RuntimeWarning)
+
+    try:
+        uploaded = True
+        adb_run(adb, "-s", serial, "push", str(server.resolve()), remote, timeout=30)
+        assigned = adb_run(adb, "-s", serial, "forward", "--no-rebind", "tcp:0", target)
+        port = int(assigned.strip())
+        if not 1 <= port <= 65535:
+            raise ValueError("ADB did not return a valid allocated port")
+        with log.open("xb") as output:
+            process = subprocess.Popen(command, stdin=subprocess.DEVNULL,
+                                       stdout=output, stderr=subprocess.STDOUT)
+            connection = connect_ready(port, process)
+            yield connection
+    finally:
+        if connection is not None:
+            cleanup("socket", connection.close)
+        if process is not None:
+            cleanup("server process", lambda: stop_process(process))
+        if port is not None and 1 <= port <= 65535:
+            cleanup("ADB forward", lambda: remove_owned_forward(adb, serial, port, target))
+        if uploaded:
+            cleanup("server file", lambda: adb_run(adb, "-s", serial, "shell", "rm", "-f", remote))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--adb", default="adb")
+    parser.add_argument("--serial", required=True)
+    parser.add_argument("--server", type=Path, required=True)
+    parser.add_argument("--duration", type=int, default=60)
+    parser.add_argument("--seconds", type=int, default=60)
+    parser.add_argument("--max-mib", type=int, default=24)
+    parser.add_argument("--fps", type=int, default=15)
+    parser.add_argument("--bitrate", type=int, default=2_000_000)
+    parser.add_argument("--size", type=int, default=1280)
+    parser.add_argument("--out", type=Path, default=Path("data/clips"))
+    args = parser.parse_args()
+    if not 1 <= args.duration <= 3600:
+        parser.error("--duration must be between 1 and 3600 seconds")
+    token = uuid4().hex
+    log = args.out / f"server-{token}.log"
+    try:
+        ring = ReplayRing(seconds=args.seconds, max_bytes=args.max_mib * 1024 * 1024)
+        with stream_session(args.adb, args.serial, args.server, log, fps=args.fps,
+                            bitrate=args.bitrate, size=args.size) as connection:
+            observe_connection(connection, ring, args.duration, dummy_consumed=True)
+        destination = args.out / ("packet-clip-" + token)
+        manifest = save_replay(ring.snapshot(), destination)
+        print(json.dumps({"path": str(destination), "device_pts_duration_us":
+                          manifest["duration_device_us"], "bytes": manifest["bytes"]}, indent=2))
+    except (OSError, ValueError, EOFError, RuntimeError, subprocess.SubprocessError) as exc:
+        parser.exit(1, f"Stream stopped: {exc}; server log: {log}\n")
+    except KeyboardInterrupt:
+        parser.exit(130, "Stopped; session cleanup attempted.\n")
+
+
+if __name__ == "__main__":
+    main()

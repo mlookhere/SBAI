@@ -32,3 +32,23 @@ The box is [left, top, right, bottom] on the normalized 0–1000 coordinate scal
     py -3 evaluate.py data/labels/heldout.jsonl data/shadow/benchmark-<id>.jsonl --out data/evaluations/baseline.json
 
 The evaluator reports correct, incorrect, malformed and missing outcomes, coverage, per-group counts, median and nearest-rank p95 latency, and the frozen benchmark digest. Missing cases count against accuracy. Duplicate or foreign proposals, mixed model/prompt versions, malformed labels and executed actions are rejected. Each input file is a single benchmark run; collect matching tasks using shadow.py. This is offline proposal accuracy, not live success or reward. It does not certify labels, prevent near-duplicate leakage automatically, or convert results into training examples. No promotion gate is implied by running the command.
+
+## Persistent experience storage
+
+The local SQLite database is stored under data/experience.sqlite3; image references are relative to the data root. Import completed proposals with their matching capture folder:
+
+    py -3 experience.py import "data/clips/frames-<id>" "data/shadow/benchmark-<id>.jsonl" --partition train
+
+Use --partition heldout for independent evaluation images. The database rejects an exact image hash already assigned to the other partition. This does not detect near-duplicates; separate capture sessions and manual partition hygiene are still required. Imports validate evidence, are transactional, and are idempotent by canonical proposal hash. Reviews are explicit independent human judgments, never generated automatically from model confidence:
+
+    py -3 experience.py review <proposal-id> --verdict correct --reviewer human --rationale "Verified on the original frame"
+
+A review cannot mark a malformed proposal correct, and existing reviews cannot be silently overwritten. A reported before/after transition can be recorded from two independently validated images:
+
+    py -3 experience.py transition "data/session-<id>/000000.json" "data/session-<id>/000001.json" --partition train --observer human --description "Observed a screen change during manual play"
+
+This is a report, not proof of causality or model execution. The tool does not execute inputs or automatically label outcomes. View counts with:
+
+    py -3 experience.py summary
+
+Keep data private and copy the database with the evidence tree after closing writers. Training export and verified action/outcome attribution are not implemented. No training is initiated by these commands.

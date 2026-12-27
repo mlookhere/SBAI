@@ -1,6 +1,6 @@
 # SBAI — Skyblade AI Trainer
 
-Version: 0.1.3 (development snapshot; foundation, not an autonomous player yet).
+Version: 0.1.4 (development snapshot; foundation, not an autonomous player yet).
 
 Goal: learn Skyblade through visible Android gameplay, persistent evidence, controlled experiments and periodic local model training. No paid API or permanent desktop connection required. Use authorized gameplay only; no real-money spending or account changes by default.
 

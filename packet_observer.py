@@ -49,6 +49,10 @@ def save_replay(replay: Replay, destination: Path, *, event: dict | None = None)
             shutil.rmtree(staging)
 
 
+class StreamLost(EOFError):
+    """Transport ended before the requested observation period."""
+
+
 def observe_connection(connection: socket.socket, ring: ReplayRing, duration: int,
                        *, dummy_consumed: bool = False,
                        on_packet: Callable[[Session | Packet], None] | None = None) -> None:
@@ -57,21 +61,26 @@ def observe_connection(connection: socket.socket, ring: ReplayRing, duration: in
     deadline = time.monotonic() + duration
     connection.settimeout(5)
     with connection.makefile("rb") as stream:
-        if dummy_consumed:
-            if read_exact(stream, 4) != b"h264":
-                raise ValueError("Only H.264 is supported")
-        else:
-            handshake(stream)
+        try:
+            if dummy_consumed:
+                if read_exact(stream, 4) != b"h264":
+                    raise ValueError("Only H.264 is supported")
+            else:
+                handshake(stream)
+        except (EOFError, OSError) as exc:
+            raise StreamLost("Stream handshake interrupted") from exc
         while time.monotonic() < deadline:
             connection.settimeout(max(0.1, min(5, deadline - time.monotonic())))
             try:
                 packet = read_packet(stream)
-            except TimeoutError:
+            except TimeoutError as exc:
                 if time.monotonic() >= deadline:
                     break
-                raise
+                raise StreamLost("Video stream stalled") from exc
+            except (EOFError, OSError) as exc:
+                raise StreamLost("Video transport interrupted") from exc
             if packet is None:
-                raise EOFError("Stream disconnected before requested duration")
+                raise StreamLost("Stream disconnected before requested duration")
             ring.append(packet)
             if on_packet is not None:
                 on_packet(packet)

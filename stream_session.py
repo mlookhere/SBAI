@@ -13,8 +13,9 @@ from uuid import uuid4
 import warnings
 
 from capture import adb_run, select_serial
-from packet_observer import observe_connection, save_replay
+from packet_observer import StreamLost, observe_connection, save_replay
 from packet_stream import ReplayRing, Session
+from recovery import recover
 
 SERVER_VERSION = "4.0"
 
@@ -140,6 +141,7 @@ def main() -> None:
     parser.add_argument("--shadow-gpu-index", type=int, help="Enable GPU admission on this NVIDIA device")
     parser.add_argument("--shadow-min-free-mib", type=int, default=1024)
     parser.add_argument("--shadow-max-gpu-utilization", type=int, default=85)
+    parser.add_argument("--retries", type=int, default=0, help="Retry interrupted video transport, at most 3 times")
     args = parser.parse_args()
     if not 1 <= args.duration <= 3600:
         parser.error("--duration must be between 1 and 3600 seconds")
@@ -149,7 +151,22 @@ def main() -> None:
         parser.error("--shadow-task requires --frames")
     if args.shadow_gpu_index is not None and args.shadow_task is None:
         parser.error("--shadow-gpu-index requires --shadow-task")
+    if not 0 <= args.retries <= 3:
+        parser.error("--retries must be between 0 and 3")
     token = uuid4().hex
+    try:
+        result = recover(lambda attempt, duration: run_attempt(args, f"{token}-{attempt:02d}", duration),
+                         args.duration, args.retries)
+        print(json.dumps(result, indent=2))
+        if not result["completed"]:
+            parser.exit(1, "Capture incomplete; inspect attempt summaries above.\n")
+    except (OSError, ValueError, EOFError, RuntimeError, subprocess.SubprocessError) as exc:
+        parser.exit(1, f"Stream stopped: {exc}\n")
+    except KeyboardInterrupt:
+        parser.exit(130, "Stopped; session cleanup attempted.\n")
+
+
+def run_attempt(args, token: str, duration: int) -> dict:
     log = args.out / f"server-{token}.log"
     worker = None
     worker_stats = None
@@ -189,22 +206,40 @@ def main() -> None:
                         (item.pts_us is None and item.payload != observer.decoder.config)):
                     worker.invalidate(observer.generation + 1)
                 observer(item)
+        failure = None
         with stream_session(args.adb, args.serial, args.server, log, fps=args.fps,
                             bitrate=args.bitrate, size=args.size) as connection:
-            observe_connection(connection, ring, args.duration, dummy_consumed=True, on_packet=on_packet)
-        destination = args.out / ("packet-clip-" + token)
-        manifest = save_replay(ring.snapshot(), destination)
+            try:
+                observe_connection(connection, ring, duration, dummy_consumed=True, on_packet=on_packet)
+            except StreamLost as exc:
+                failure = str(exc)
+                if worker is not None:
+                    worker.invalidate(observer.generation + 1)
         if worker is not None:
             worker_stats = worker.close()
-        print(json.dumps({"path": str(destination), "device_pts_duration_us":
-                          manifest["duration_device_us"], "bytes": manifest["bytes"],
-                          "frames": observer.stats() if observer else None,
-                          "events": events.finish() if events else None,
-                          "shadow": worker_stats}, indent=2))
-    except (OSError, ValueError, EOFError, RuntimeError, subprocess.SubprocessError) as exc:
-        parser.exit(1, f"Stream stopped: {exc}; server log: {log}\n")
-    except KeyboardInterrupt:
-        parser.exit(130, "Stopped; session cleanup attempted.\n")
+        destination = args.out / ("packet-clip-" + token)
+        manifest = None
+        try:
+            replay = ring.snapshot()
+        except ValueError:
+            if failure is None:
+                raise
+        else:
+            manifest = save_replay(replay, destination)
+        result = {"completed": failure is None, "transport_error": failure,
+                  "retryable": failure is not None and
+                      (worker_stats is None or worker_stats["worker_stopped"]),
+                  "path": str(destination) if manifest else None,
+                  "device_pts_duration_us": manifest["duration_device_us"] if manifest else None,
+                  "bytes": manifest["bytes"] if manifest else 0,
+                  "server_log": str(log),
+                  "frames": observer.stats() if observer else None,
+                  "events": events.finish() if events else None, "shadow": worker_stats}
+        # Publish every attempt independently, even if no keyframe was received.
+        args.out.mkdir(parents=True, exist_ok=True)
+        with (args.out / ("attempt-" + token + ".json")).open("x", encoding="utf-8") as output:
+            json.dump(result, output, indent=2)
+        return result
     finally:
         if worker is not None and worker_stats is None:
             worker.close()

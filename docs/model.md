@@ -51,4 +51,14 @@ This is a report, not proof of causality or model execution. The tool does not e
 
     py -3 experience.py summary
 
-Keep data private and copy the database with the evidence tree after closing writers. Training export and verified action/outcome attribution are not implemented. No training is initiated by these commands.
+Keep data private and copy the database with the evidence tree after closing writers. Verified action/outcome attribution is not implemented. No training is initiated by these commands.
+
+## Curated dataset export
+
+After independently reviewing train-partition proposals, run:
+
+    py -3 dataset.py
+
+This creates an immutable-by-convention snapshot under exports/dataset-<id> with examples.jsonl, manifest.json and hash-addressed PNG images. Only independently approved, syntactically valid, unexecuted shadow demonstrations are eligible. Incorrect, uncertain and unreviewed records are excluded. Duplicate targets for the same exact image/task are collapsed; conflicting approved targets or a contradictory review of an identical target exclude the entire case. Images are revalidated before export. Empty exports fail; a failed export does not publish a partial dataset.
+
+The format is deliberately model-neutral: task, target action, image, model/prompt provenance, reference IDs and review metadata. It is not a vLLM or Sico training-ready conversation; the original inference context is not fully preserved, and a model-specific adapter must reconstruct an appropriate prompt. No causal rewards or executed actions are asserted. Near-duplicate and session-level leakage checks, privacy review, real labelled data and the training runner remain outstanding. Review data before use and keep exports local.

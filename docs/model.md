@@ -20,3 +20,15 @@ From Windows PowerShell, with completed local frames (see video.md):
 Or use an existing screenshot session. The client sends only a validated PNG and up to four relevant sourced notes to numeric loopback. The benchmark is sequential and bounded by count, token limit and per-request socket timeout (not an absolute wall-clock deadline). It saves model ID, image hash, prompt version hash, reference IDs, latency, token usage when supplied, proposed action or parse error. Nothing is executed. Correctness is intentionally null until reviewed; syntactically valid proposals are not proof of game understanding. Use a disposable non-sensitive game environment; inspect evidence before sending it. The model server must be locally trusted, not configured to forward requests elsewhere.
 
 Record nvidia-smi before and during the test and stop the server with Ctrl+C to release GPU memory. No neural training or model migration is required now. Next: labelled held-out benchmarks, resource profiling, persistent reviewed trajectories, and inference scheduling without blocking video capture. Do not enable actual input without applicable publisher permission and explicit action safety checks.
+
+## Frozen evaluation
+
+Use an independently labelled JSONL file under data/ (not Git). Each row has a unique case_id, a group (e.g. navigation, tutorial, economy), the exact image_sha256, the exact task string used for shadow inference, and expected, an array of acceptable alternatives. Example structure (replace the placeholder digest with the actual frame hash):
+
+    {"case_id":"mail-01","group":"navigation","image_sha256":"<actual sha256>","task":"Open mail","expected":[{"action_type":"click","box":[100,200,200,300]}]}
+
+The box is [left, top, right, bottom] on the normalized 0–1000 coordinate scale; labels must be authored from the actual image. Drag uses start_box and end_box; answer uses accepted_answers (case-insensitive exact text with normalized whitespace); scroll/status/wait/back use their exact action fields. Freeze labels before inference. Use separately captured sessions for held-out tests and training; never train on the evaluation screenshots or near-duplicates. No ground-truth Skyblade cases have been authored yet.
+
+    py -3 evaluate.py data/labels/heldout.jsonl data/shadow/benchmark-<id>.jsonl --out data/evaluations/baseline.json
+
+The evaluator reports correct, incorrect, malformed and missing outcomes, coverage, per-group counts, median and nearest-rank p95 latency, and the frozen benchmark digest. Missing cases count against accuracy. Duplicate or foreign proposals, mixed model/prompt versions, malformed labels and executed actions are rejected. Each input file is a single benchmark run; collect matching tasks using shadow.py. This is offline proposal accuracy, not live success or reward. It does not certify labels, prevent near-duplicate leakage automatically, or convert results into training examples. No promotion gate is implied by running the command.

@@ -130,6 +130,8 @@ def main() -> None:
     parser.add_argument("--bitrate", type=int, default=2_000_000)
     parser.add_argument("--size", type=int, default=1280)
     parser.add_argument("--out", type=Path, default=Path("data/clips"))
+    parser.add_argument("--frames", action="store_true", help="Enable CPU frame sampling")
+    parser.add_argument("--max-frames", type=int, default=120)
     args = parser.parse_args()
     if not 1 <= args.duration <= 3600:
         parser.error("--duration must be between 1 and 3600 seconds")
@@ -137,13 +139,21 @@ def main() -> None:
     log = args.out / f"server-{token}.log"
     try:
         ring = ReplayRing(seconds=args.seconds, max_bytes=args.max_mib * 1024 * 1024)
+        observer = None
+        if args.frames:
+            try:
+                from live_frames import LiveObserver
+            except ImportError as exc:
+                raise ValueError("Install requirements-video.txt to enable frame sampling") from exc
+            observer = LiveObserver(args.out / ("frames-" + token), max_frames=args.max_frames)
         with stream_session(args.adb, args.serial, args.server, log, fps=args.fps,
                             bitrate=args.bitrate, size=args.size) as connection:
-            observe_connection(connection, ring, args.duration, dummy_consumed=True)
+            observe_connection(connection, ring, args.duration, dummy_consumed=True, on_packet=observer)
         destination = args.out / ("packet-clip-" + token)
         manifest = save_replay(ring.snapshot(), destination)
         print(json.dumps({"path": str(destination), "device_pts_duration_us":
-                          manifest["duration_device_us"], "bytes": manifest["bytes"]}, indent=2))
+                          manifest["duration_device_us"], "bytes": manifest["bytes"],
+                          "frames": observer.stats() if observer else None}, indent=2))
     except (OSError, ValueError, EOFError, RuntimeError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Stream stopped: {exc}; server log: {log}\n")
     except KeyboardInterrupt:

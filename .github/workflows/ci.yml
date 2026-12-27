@@ -20,5 +20,6 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - run: python -m pip install --only-binary=:all: -r requirements-video.txt
       - run: python -m unittest discover -s tests -v
-      - run: python -m compileall -q capture.py knowledge_search.py evidence.py video_buffer.py packet_stream.py packet_observer.py stream_session.py
+      - run: python -m compileall -q capture.py knowledge_search.py evidence.py video_buffer.py packet_stream.py packet_observer.py stream_session.py live_frames.py

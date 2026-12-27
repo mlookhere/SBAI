@@ -61,3 +61,16 @@ Download the matching official scrcpy 4.0 server from https://github.com/Genymob
     py -3 stream_session.py --serial 127.0.0.1:7555 --server "C:\path\to\scrcpy-server" --duration 60
 
 Use --adb for a bundled ADB executable. SBAI selects the explicit online serial, pushes a uniquely named server, allocates its own local ADB forward, disables audio and control, and reads the same connection that passes the dummy-byte readiness handshake. At completion it attempts to close the socket, stop its host server process, remove only its owned forward and remove its own remote jar. Logs and replay evidence remain under data/clips. Cleanup failures are reported as warnings. The server must match 4.0; do not substitute a newer server without protocol validation. No automatic reconnect after a stream loss yet. A genuine emulator test remains required.
+
+## CPU visual sampling
+
+Install the optional decoder dependencies into a virtual environment (Python 3.12):
+
+    py -3.12 -m venv .venv
+    .\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r requirements-video.txt
+
+Then use the same startup command with --frames:
+
+    .\.venv\Scripts\python.exe stream_session.py --serial 127.0.0.1:7555 --server "C:\path\to\scrcpy-server" --duration 60 --frames
+
+PyAV decodes H.264 on one CPU decoder thread. All necessary reference packets are decoded, but RGB conversion occurs at most twice per second of device PTS. A small RGB thumbnail comparison triggers evidence on meaningful changes or a five-second device-time heartbeat; this is a heuristic, not semantic understanding. Each saved PNG has original decoded PTS and host decode monotonic time, plus hash and dimensions. Host decode time is not device capture time. Session/config changes invalidate previous frames. The observer saves at most 120 selected frames by default; use --max-frames to change the cap. The rolling replay remains independent. No GPU inference, OCR, or automatic action selection yet. Actual throughput, stalls and latency need MuMu hardware testing. The CI tests use a real synthetic H.264 encoder/decoder roundtrip plus unit tests.

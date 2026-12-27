@@ -5,12 +5,13 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from collections.abc import Callable
 import shutil
 import socket
 import time
 from uuid import uuid4
 
-from packet_stream import Replay, ReplayRing, handshake, read_exact, read_packet
+from packet_stream import Packet, Replay, ReplayRing, Session, handshake, read_exact, read_packet
 
 
 def save_replay(replay: Replay, destination: Path) -> dict:
@@ -47,7 +48,8 @@ def save_replay(replay: Replay, destination: Path) -> dict:
 
 
 def observe_connection(connection: socket.socket, ring: ReplayRing, duration: int,
-                       *, dummy_consumed: bool = False) -> None:
+                       *, dummy_consumed: bool = False,
+                       on_packet: Callable[[Session | Packet], None] | None = None) -> None:
     if not 1 <= duration <= 3600:
         raise ValueError("Invalid recording duration")
     deadline = time.monotonic() + duration
@@ -69,6 +71,8 @@ def observe_connection(connection: socket.socket, ring: ReplayRing, duration: in
             if packet is None:
                 raise EOFError("Stream disconnected before requested duration")
             ring.append(packet)
+            if on_packet is not None:
+                on_packet(packet)
 
 
 def observe(port: int, ring: ReplayRing, duration: int) -> None:

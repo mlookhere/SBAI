@@ -5,7 +5,7 @@
    ```powershell
    git clone https://github.com/mlookhere/SBAI.git
    cd SBAI
-   git switch work/portable-capture
+   git switch work/3-foundation
    py -3 --version
    adb version
    adb devices -l
@@ -45,3 +45,5 @@ Training jobs will be explicit, resumable, and budgeted. First measure 100 repre
 ### First local model benchmark
 
 See [model.md](model.md) for a desktop-only local server setup and the read-only benchmark. Model weights and all evidence remain local.
+
+For the integrated desktop acceptance checklist, see [smoke-test.md](smoke-test.md).

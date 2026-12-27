@@ -1,6 +1,6 @@
 # SBAI — Skyblade AI Trainer
 
-Version: 0.1.1 (development snapshot; foundation, not an autonomous player yet).
+Version: 0.1.2 (development snapshot; foundation, not an autonomous player yet).
 
 Goal: learn Skyblade through visible Android gameplay, persistent evidence, controlled experiments and periodic local model training. No paid API or permanent desktop connection required. Use authorized gameplay only; no real-money spending or account changes by default.
 
@@ -24,3 +24,7 @@ Goal: learn Skyblade through visible Android gameplay, persistent evidence, cont
 Omniflow is a read-only architectural reference: serial-scoped commands, capture timeout, PNG validation, canonical serial aliases and MuMu discovery. SBAI owns its implementation and does not depend on Omniflow's legacy workflow engine.
 
 Initial design assumptions: Windows native gameplay, WSL2 optional training, one emulator, zero spending, local storage. Actual device throughput, model compatibility and game rules must be verified before unattended operation.
+
+## Development workflow
+
+Issue #2 tracks the roadmap. Each implementation issue gets one numbered work/<n>-slug branch and one PR into dev. Require completed green Windows/Linux checks on the current head; no missing checks or unverified hardware acceptance. Main remains the release branch. The foundation continues legacy PR #1 on issue #3 / PR #4. See [desktop acceptance](docs/smoke-test.md).

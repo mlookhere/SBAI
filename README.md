@@ -6,8 +6,8 @@ Goal: learn Skyblade through visible Android gameplay, persistent evidence, cont
 
 ## Hardware roles
 
-- Laptop (RTX 3050, 32 GB RAM): primary deployment target. Begin with read-only recording and a small 0.8B/2B GUI model; validate actual VRAM (4/6 GB unknown) with MuMu running. CPU/hybrid fallback is required.
-- Desktop (RTX 4090, 24 GB VRAM, 64 GB RAM): optional 9B teacher, batch annotation, evaluation and LoRA training during explicit bounded jobs. Never required for normal laptop operation.
+- Desktop (RTX 4090, 24 GB VRAM, Ryzen 7950X, 64 GB RAM): sole initial development, gameplay, inference, recording and training machine for approximately one month. Benchmark the 9B candidate first. Pause gameplay and unload inference before dedicated training when memory requires it. Use bounded, resumable training jobs and a low-impact background mode.
+- Laptop (RTX 3050, 32 GB RAM): deferred independent gameplay deployment. No laptop setup, student training or dual-machine synchronization required during initial development. Later benchmark quantization/distillation and CPU/hybrid fallback against actual laptop VRAM and replay accuracy. Keep data and model formats portable from day one.
 - Model candidates: [Sico-GUI family](https://huggingface.co/microsoft/Sico-GUI-2B), [9B teacher](https://huggingface.co/microsoft/Sico-GUI-9B). Benchmark before selecting or converting quantized models. Preserve the native vision projector and action format.
 
 ## Roadmap
@@ -16,7 +16,7 @@ Goal: learn Skyblade through visible Android gameplay, persistent evidence, cont
 2. Local GUI model baseline: propose actions in shadow mode; no automatic inputs by default.
 3. Durable game knowledge and objective/state tracking, with source provenance and separate game versions.
 4. Validated action execution in permitted environments, outcome verification and reversible experiments; stop on uncertainty or sensitive actions.
-5. Curate verified demonstrations and outcomes, train small student adapters on desktop, evaluate against frozen baseline and roll back regressions.
+5. Curate verified demonstrations and outcomes, benchmark and train desktop adapters when evidence supports improvement; defer student distillation until migration, evaluate against frozen baseline and roll back regressions.
 6. Portable checkpoint/data bundles and measured laptop resource budgets. No model weights, screenshots, account data or datasets in Git.
 
 ## Reference
